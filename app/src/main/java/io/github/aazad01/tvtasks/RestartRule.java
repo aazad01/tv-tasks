@@ -2,6 +2,8 @@ package io.github.aazad01.tvtasks;
 
 import java.util.Calendar;
 import java.util.GregorianCalendar;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /** When the monthly restart may happen. Plain Java, so every case can be tested off the TV. */
 final class RestartRule {
@@ -24,13 +26,35 @@ final class RestartRule {
      * Null when nobody is using the TV, otherwise why not.
      *
      * @param wakefulness the "mWakefulness=" line of dumpsys power
-     * @param playing     how many media sessions are playing or loading; anything but a number counts as in use
+     * @param sessions    what {@link #SESSIONS} printed
      * @param sound       whether any app is playing sound, such as the radio behind a dark screen
      */
-    static String inUse(String wakefulness, String playing, boolean sound) {
-        if (sound || !"0".equals(playing)) return "something is playing";
+    static String inUse(String wakefulness, String sessions, boolean sound) {
+        if (sound || playing(sessions)) return "something is playing";
         if (!wakefulness.matches("(?s).*mWakefulness=(Dreaming|Dozing|Asleep)\\b.*")) return "the TV is in use";
         return null;
+    }
+
+    /** Prints the report's title, so an empty answer isn't mistaken for silence, and each media session's state. */
+    static final String SESSIONS = "dumpsys media_session | grep -oE '^MEDIA SESSION SERVICE|PlaybackState .state=[^,]*'";
+    /** "state=3" on Android 11, "state=PLAYING(3)" on Android 14. */
+    private static final Pattern STATE = Pattern.compile("PlaybackState .state=(?:[A-Z_]+\\()?(\\d{1,3})\\)?");
+
+    /** Whether any media session is playing, loading or skipping. What can't be read counts as playing. */
+    static boolean playing(String sessions) {
+        boolean title = false;
+        for (String line : sessions.split("\n")) {
+            if (line.equals("MEDIA SESSION SERVICE")) {
+                title = true;
+                continue;
+            }
+            Matcher m = STATE.matcher(line);
+            if (!m.matches()) return true;
+            int state = Integer.parseInt(m.group(1));
+            // PlaybackState: 0 none, 1 stopped, 2 paused, 7 error; the others are on their way to playing.
+            if (state > 2 && state != 7) return true;
+        }
+        return !title;
     }
 
     static String month(Calendar c) {

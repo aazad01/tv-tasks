@@ -37,4 +37,4 @@ Not a fit: ads, tracking, account sign-ins, content feeds, or anything that cont
   signing keys before you push.
 - Be kind in reviews.
 
-aazad01 decides what gets merged. By contributing you agree that your work is released under the repo's licence.
+aazad01 decides what gets merged. By contributing you agree that your work is released under the repo's license.

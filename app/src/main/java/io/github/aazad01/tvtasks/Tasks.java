@@ -6,6 +6,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.media.AudioManager;
+import android.os.SystemClock;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -28,9 +29,11 @@ final class Tasks {
     static final ExecutorService WORK = Executors.newSingleThreadExecutor();
     static final String NIGHTLY = "io.github.aazad01.tvtasks.NIGHTLY", AFTER_RESTART = "io.github.aazad01.tvtasks.AFTER_RESTART";
     static final String RESTART_ON = "restart_on", RESTART_HOUR = "restart_hour", LOG = "log";
-    private static final String LAST_MONTH = "restart_month", CHECK = "check_after_restart",
+    private static final String LAST_MONTH = "restart_month", ASKED = "restart_asked",
         QUIET = "quiet_hours", HOME_BEFORE = "home_before", SERVICES_BEFORE = "services_before";
     private static final int PORT = 5555, LOG_LINES = 12;
+    /** Long enough to shut down, and within the minute Android gives a background alarm. */
+    private static final int RESTART_WAIT = 40_000;
 
     static SharedPreferences prefs(Context c) {
         return c.getSharedPreferences("tasks", Context.MODE_PRIVATE);
@@ -56,11 +59,14 @@ final class Tasks {
         }
     }
 
-    /** After a restart of ours, looks at Home once it has had time to start. */
+    /** After a restart of ours, counts the month and looks at Home once it has had time to start. */
     static void booted(Context c) {
-        if (!prefs(c).getBoolean(CHECK, false)) return;
-        c.getSystemService(AlarmManager.class).setWindow(AlarmManager.RTC_WAKEUP,
-            System.currentTimeMillis() + 90_000, 10 * 60_000, pending(c, AFTER_RESTART));
+        String asked = prefs(c).getString(ASKED, "");
+        if (asked.isEmpty()) return;
+        prefs(c).edit().putString(LAST_MONTH, asked).remove(ASKED).commit();
+        // Not by the clock, which may still be wrong this early.
+        c.getSystemService(AlarmManager.class).setWindow(AlarmManager.ELAPSED_REALTIME_WAKEUP,
+            SystemClock.elapsedRealtime() + 90_000, 10 * 60_000, pending(c, AFTER_RESTART));
     }
 
     private static PendingIntent pending(Context c, String action) {
@@ -76,6 +82,7 @@ final class Tasks {
      */
     static void nightly(Context c) {
         if (!prefs(c).getBoolean(RESTART_ON, false)) return;
+        if (prefs(c).contains(ASKED)) notRestarted(c, "no restart followed the last try");
         try (AdbShell tv = connect(c, false)) {
             learn(c, tv);
             String why = RestartRule.notNow(Calendar.getInstance(), prefs(c).getString(LAST_MONTH, ""), hour(c));
@@ -124,7 +131,6 @@ final class Tasks {
     }
 
     static void afterRestart(Context c) {
-        prefs(c).edit().putBoolean(CHECK, false).commit();
         try (AdbShell tv = connect(c, false)) {
             String home = home(tv);
             boolean same = home.equals(prefs(c).getString(HOME_BEFORE, "")), running = !tv.run("pidof " + home.replaceAll("/.*", "")).isEmpty();
@@ -154,23 +160,27 @@ final class Tasks {
 
     private static String inUse(Context c, AdbShell tv) throws IOException {
         return RestartRule.inUse(tv.run("dumpsys power | grep mWakefulness="),
-            tv.run("dumpsys media_session | grep -cE 'PlaybackState .state=[3-6],'"),
+            tv.run(RestartRule.SESSIONS),
             c.getSystemService(AudioManager.class).isMusicActive());
     }
 
+    /** The month only counts once the TV has started again: see {@link #booted}. */
     private static void restart(Context c, AdbShell tv) throws IOException {
         prefs(c).edit().putString(HOME_BEFORE, home(tv)).putInt(SERVICES_BEFORE, services(tv)).commit();
-        String before = prefs(c).getString(LAST_MONTH, "");
         log(c, "Restarting.");
-        prefs(c).edit().putString(LAST_MONTH, RestartRule.month(Calendar.getInstance())).putBoolean(CHECK, true).commit();
+        prefs(c).edit().putString(ASKED, RestartRule.month(Calendar.getInstance())).commit();
+        String why;
         try {
-            String said = tv.run("svc power reboot");
-            if (said.isEmpty()) return;
-            prefs(c).edit().putString(LAST_MONTH, before).putBoolean(CHECK, false).commit();
-            log(c, "Problem: the restart was refused: " + said);
-        } catch (IOException expected) {
-            // The connection drops as the TV goes down.
+            why = tv.restart(RESTART_WAIT);
+        } catch (InterruptedException e) {
+            why = "interrupted";
         }
+        notRestarted(c, why);
+    }
+
+    private static void notRestarted(Context c, String why) {
+        prefs(c).edit().remove(ASKED).commit();
+        log(c, "Problem: the TV didn't restart: " + why + ". This month isn't counted.");
     }
 
     private static String why(Exception e) { return e.getMessage() == null ? e.toString() : e.getMessage(); }
