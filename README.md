@@ -44,4 +44,5 @@ Network debugging also lets computers on your network ask to connect. Accept onl
 ## Tests
 
 `sh test/run.sh` checks the ADB sign-in and the restart rules on a PC; `sh test/run-on-device.sh` does the same
-on a connected device, off screen.
+on a connected device, off screen. GitHub builds the app and runs the first one for every pull
+request.
