@@ -58,6 +58,11 @@ request.
 `./gradlew :app:assembleRelease` makes an unsigned APK. aazad01 signs releases with a key that is kept outside this
 repository.
 
+## Support this project
+
+TV Tasks is free, with no ads and nothing held back. If it's useful to you, you can support it through
+[GitHub Sponsors](https://github.com/sponsors/aazad01), once or monthly. Reports from other TV devices help just as much.
+
 ## License
 
 [MIT](LICENSE)
