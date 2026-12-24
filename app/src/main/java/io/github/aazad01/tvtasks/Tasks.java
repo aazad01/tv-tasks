@@ -1,4 +1,4 @@
-package shield.tasks;
+package io.github.aazad01.tvtasks;
 
 import android.app.AlarmManager;
 import android.app.PendingIntent;
@@ -31,7 +31,7 @@ final class Tasks {
     private Tasks() {}
 
     static final ExecutorService WORK = Executors.newSingleThreadExecutor();
-    static final String NIGHTLY = "shield.tasks.NIGHTLY", AFTER_RESTART = "shield.tasks.AFTER_RESTART";
+    static final String NIGHTLY = "io.github.aazad01.tvtasks.NIGHTLY", AFTER_RESTART = "io.github.aazad01.tvtasks.AFTER_RESTART";
     static final String RESTART_ON = "restart_on", LOG = "log";
     private static final String LAST_MONTH = "restart_month", CHECK = "check_after_restart",
         HOME_BEFORE = "home_before", SERVICES_BEFORE = "services_before";
@@ -48,7 +48,8 @@ final class Tasks {
         AlarmManager am = c.getSystemService(AlarmManager.class);
         PendingIntent pi = pending(c, NIGHTLY);
         if (prefs(c).getBoolean(RESTART_ON, false)) {
-            am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, RestartRule.nextRun(Calendar.getInstance()).getTimeInMillis(), pi);
+            // Some time in 40 minutes, so it needs no exact-alarm permission and still comes before LAST_MINUTE.
+            am.setWindow(AlarmManager.RTC_WAKEUP, RestartRule.nextRun(Calendar.getInstance()).getTimeInMillis(), 40 * 60_000, pi);
         } else {
             am.cancel(pi);
         }
@@ -57,8 +58,8 @@ final class Tasks {
     /** After a restart of ours, looks at Home once it has had time to start. */
     static void booted(Context c) {
         if (!prefs(c).getBoolean(CHECK, false)) return;
-        c.getSystemService(AlarmManager.class).setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,
-            System.currentTimeMillis() + 90_000, pending(c, AFTER_RESTART));
+        c.getSystemService(AlarmManager.class).setWindow(AlarmManager.RTC_WAKEUP,
+            System.currentTimeMillis() + 90_000, 10 * 60_000, pending(c, AFTER_RESTART));
     }
 
     private static PendingIntent pending(Context c, String action) {
@@ -69,7 +70,7 @@ final class Tasks {
     // ---------------------------------------------------------------- tasks
 
     /**
-     * Every night at 2:00. It signs in each time, restart or not: the TV forgets an approval that goes about seven
+     * Every night between 2:00 and 2:40. It signs in each time, restart or not: the TV forgets an approval that goes about seven
      * days unused.
      */
     static void nightly(Context c) {

@@ -1,12 +1,12 @@
 plugins { id 'com.android.application' }
 
 android {
-    namespace 'shield.tasks'
+    namespace 'io.github.aazad01.tvtasks'
     compileSdk 34
     defaultConfig {
-        applicationId 'shield.tasks'
+        applicationId 'io.github.aazad01.tvtasks'
         minSdk 26
-        targetSdk 30   // the SHIELD's Android 11
+        targetSdk 34
         versionCode 1
         versionName '1.0'
     }

@@ -1,4 +1,4 @@
-package shield.tasks;
+package io.github.aazad01.tvtasks;
 
 import java.io.ByteArrayOutputStream;
 import java.io.Closeable;
@@ -67,7 +67,7 @@ final class AdbShell implements Closeable {
                 } else if (ask && !asked) {
                     asked = true;
                     socket.setSoTimeout(60000);
-                    send(AUTH, PUBLIC_KEY, 0, (publicKey((RSAPublicKey) key.getPublic()) + " shield-tasks\0").getBytes(StandardCharsets.UTF_8));
+                    send(AUTH, PUBLIC_KEY, 0, (publicKey((RSAPublicKey) key.getPublic()) + " tv-tasks\0").getBytes(StandardCharsets.UTF_8));
                 } else {
                     throw new NotApproved();
                 }

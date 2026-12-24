@@ -1,13 +1,11 @@
-# Shield Tasks
+# TV Tasks
 
-A very small Android TV app that runs scheduled tasks on an NVIDIA SHIELD, on the device itself: no root, no PC, no
+A very small Android TV app that runs scheduled tasks on the device itself: no root, no PC, no
 libraries. It has one task so far, a **monthly restart when nobody is using the TV**.
-
-![The app's screen](screen.png)
 
 ## The monthly restart
 
-- On the first Tuesday of the month at 2 AM. If the TV is in use, it tries again the next Tuesday.
+- On the first Tuesday of the month, between 2:00 and 2:40 AM. If the TV is in use, it tries again the next Tuesday.
 - Only when the screensaver is on or the TV is asleep, and nothing is playing.
 - Never late: an alarm that comes after 2:44 AM is skipped.
 - Afterwards it checks that Home and the accessibility services came back, and notes the result on its screen.
@@ -15,22 +13,22 @@ libraries. It has one task so far, a **monthly restart when nobody is using the 
 ## Status
 
 New. The rules are tested on a PC, and the app opens on a SHIELD with Android 11. **A real restart hasn't been tested
-yet**, so use "Restart now" once before you turn the monthly one on.
+yet**, so use "Restart now" once before you turn the monthly one on. Other Android TV devices haven't been tried.
 
 ## Set up
 
-1. On the SHIELD, turn on Developer options → Network debugging. It has to stay on.
+1. On the TV device, turn on Developer options → Network debugging. It has to stay on.
 2. Build and install: `./gradlew :app:assembleDebug`, then
    `adb install app/build/outputs/apk/debug/app-debug.apk`.
-3. Open Shield Tasks, choose **Try it without restarting**, and accept the TV's question with **Always allow**.
+3. Open TV Tasks, choose **Try it without restarting**, and accept the TV's question with **Always allow**.
 4. Choose **Restart now** once, and check the note on the screen when the TV is back.
 5. Turn on **Monthly restart**.
 
 ## What it can access
 
-Android doesn't let ordinary apps restart a device, so the app signs in to the SHIELD's own network debugging (ADB)
+Android doesn't let ordinary apps restart a device, so the app signs in to the device's own network debugging (ADB)
 with its own key. That is powerful access: anything `adb shell` can do. The app only connects to `127.0.0.1`, runs only
-the fixed commands in [`Tasks.java`](app/src/main/java/shield/tasks/Tasks.java), and takes no commands from other apps.
+the fixed commands in [`Tasks.java`](app/src/main/java/io/github/aazad01/tvtasks/Tasks.java), and takes no commands from other apps.
 The INTERNET permission is there because Android requires it even for that.
 
 It signs in every night, because Android forgets an approval that goes about a week unused.

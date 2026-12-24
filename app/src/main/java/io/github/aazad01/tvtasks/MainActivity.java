@@ -1,4 +1,4 @@
-package shield.tasks;
+package io.github.aazad01.tvtasks;
 
 import android.app.Activity;
 import android.app.AlertDialog;
@@ -24,8 +24,8 @@ public final class MainActivity extends Activity implements SharedPreferences.On
         page.setOrientation(LinearLayout.VERTICAL);
         page.setPadding(dp(56), dp(36), dp(56), dp(28));
         page.setBackgroundColor(0xFF1B2A33);
-        page.addView(text("Shield Tasks", 30));
-        page.addView(text("Restarts the Shield on the first Tuesday of the month at 2 AM, only when nobody is using it. "
+        page.addView(text("TV Tasks", 30));
+        page.addView(text("Restarts this TV device on the first Tuesday of the month at 2 AM, only when nobody is using it. "
             + "If it's in use, it tries again the next Tuesday.", 16));
         monthly = button("", () -> {
             boolean on = !Tasks.prefs(this).getBoolean(Tasks.RESTART_ON, false);
@@ -36,7 +36,7 @@ public final class MainActivity extends Activity implements SharedPreferences.On
         page.addView(monthly);
         page.addView(button("Try it without restarting", () -> run("Checking…", Tasks::tryOut)));
         page.addView(button("Restart now", () -> new AlertDialog.Builder(this)
-            .setMessage("Restart the Shield now?")
+            .setMessage("Restart this TV device now?")
             .setPositiveButton("Restart", (d, w) -> run("Restarting…", Tasks::restartNow))
             .setNegativeButton("Cancel", null).show()));
         log = text("", 15);
