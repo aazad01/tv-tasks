@@ -28,8 +28,10 @@ format, tested without an Android 14 device.
 ## Set up
 
 1. On the TV device, turn on Developer options → Network debugging. It has to stay on.
-2. Build and install: `./gradlew :app:assembleDebug`, then
-   `adb install app/build/outputs/apk/debug/app-debug.apk`.
+2. Download the APK from the [latest release](https://github.com/aazad01/tv-tasks/releases/latest) and install it, for
+   example with `adb install tv-tasks-1.2.apk`. To build it yourself instead: `./gradlew :app:assembleDebug`, then
+   `adb install app/build/outputs/apk/debug/app-debug.apk`. The two have different signatures, so uninstall one before
+   you install the other.
 3. Open TV Tasks, choose **Try it without restarting**, and accept the TV's question with **Always allow**.
 4. Choose **Restart now** once, and check the note on the screen when the TV is back.
 5. Turn on **Monthly restart**.
