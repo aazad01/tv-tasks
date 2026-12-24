@@ -20,9 +20,10 @@ libraries. It has one task so far, a **monthly restart when nobody is using the 
 
 ## Status
 
-New. The rules and the sign-in are tested on a PC and on a SHIELD with Android 11. **A real restart hasn't been tested
-yet**, so use "Restart now" once before you turn the monthly one on. Other Android TV devices haven't been tried;
-the check for playing media also reads Android 14's format, tested without an Android 14 device.
+New. Tested on a SHIELD with Android 11, including a real restart with "Restart now": Home and the accessibility
+services came back by themselves. The scheduled restart hasn't come round yet. Other Android TV devices haven't been
+tried, so use "Restart now" once before you turn the monthly one on; the check for playing media also reads Android 14's
+format, tested without an Android 14 device.
 
 ## Set up
 
