@@ -3,11 +3,17 @@
 A very small Android TV app that runs scheduled tasks on the device itself: no root, no PC, no
 libraries. It has one task so far, a **monthly restart when nobody is using the TV**.
 
+![The app's screen](screen.png)
+
 ## The monthly restart
 
-- On the first Tuesday of the month, between 2:00 and 2:40 AM. If the TV is in use, it tries again the next Tuesday.
+- On the first Tuesday of the month, in the first ten minutes of the hour you choose (3 AM to begin with). If the TV is
+  in use, it tries again the next Tuesday.
+- The time list suggests the hours when your TV is usually off or on its screensaver. It learns them on the device.
 - Only when the screensaver is on or the TV is asleep, and nothing is playing.
-- Never late: an alarm that comes after 2:44 AM is skipped.
+- Never late: an alarm that comes more than 15 minutes past the hour is skipped.
+- It doesn't know about prayer times. If an app on your TV plays the call to prayer, choose an hour that stays clear of
+  Fajr all year.
 - Afterwards it checks that Home and the accessibility services came back, and notes the result on its screen.
 
 ## Status

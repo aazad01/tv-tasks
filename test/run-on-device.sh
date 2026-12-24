@@ -8,5 +8,5 @@ jar cf build/check.jar -C build/check io
 "${D8:-d8}" --min-api 26 --output build build/check.jar
 "$a" shell mkdir -p $dir
 "$a" push build/classes.dex build/check/key build/check/key.pub $dir/ >/dev/null
-"$a" shell "CLASSPATH=$dir/classes.dex app_process / io.github.aazad01.tvtasks.Check $dir/key 5555"
+"$a" shell "CLASSPATH=$dir/classes.dex app_process / io.github.aazad01.tvtasks.Check $dir/key 5555 \$(getprop persist.sys.timezone)"
 "$a" shell rm -r $dir

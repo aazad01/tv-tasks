@@ -27,14 +27,19 @@ final class Tasks {
 
     static final ExecutorService WORK = Executors.newSingleThreadExecutor();
     static final String NIGHTLY = "io.github.aazad01.tvtasks.NIGHTLY", AFTER_RESTART = "io.github.aazad01.tvtasks.AFTER_RESTART";
-    static final String RESTART_ON = "restart_on", LOG = "log";
+    static final String RESTART_ON = "restart_on", RESTART_HOUR = "restart_hour", LOG = "log";
     private static final String LAST_MONTH = "restart_month", CHECK = "check_after_restart",
-        HOME_BEFORE = "home_before", SERVICES_BEFORE = "services_before";
+        QUIET = "quiet_hours", HOME_BEFORE = "home_before", SERVICES_BEFORE = "services_before";
     private static final int PORT = 5555, LOG_LINES = 12;
 
     static SharedPreferences prefs(Context c) {
         return c.getSharedPreferences("tasks", Context.MODE_PRIVATE);
     }
+
+    /** The hour of the monthly restart, 0 to 23. */
+    static int hour(Context c) { return prefs(c).getInt(RESTART_HOUR, RestartRule.DEFAULT_HOUR); }
+
+    static QuietHours quiet(Context c) { return QuietHours.load(prefs(c).getString(QUIET, "")); }
 
     // ---------------------------------------------------------------- schedule
 
@@ -43,8 +48,9 @@ final class Tasks {
         AlarmManager am = c.getSystemService(AlarmManager.class);
         PendingIntent pi = pending(c, NIGHTLY);
         if (prefs(c).getBoolean(RESTART_ON, false)) {
-            // Some time in 40 minutes, so it needs no exact-alarm permission and still comes before LAST_MINUTE.
-            am.setWindow(AlarmManager.RTC_WAKEUP, RestartRule.nextRun(Calendar.getInstance()).getTimeInMillis(), 40 * 60_000, pi);
+            // A window needs no exact-alarm permission.
+            am.setWindow(AlarmManager.RTC_WAKEUP, RestartRule.nextRun(Calendar.getInstance(), hour(c)).getTimeInMillis(),
+                RestartRule.WINDOW * 60_000, pi);
         } else {
             am.cancel(pi);
         }
@@ -65,13 +71,14 @@ final class Tasks {
     // ---------------------------------------------------------------- tasks
 
     /**
-     * Every night between 2:00 and 2:40. It signs in each time, restart or not: the TV forgets an approval that goes about seven
-     * days unused.
+     * Every night at the chosen hour. It signs in each time, restart or not: the TV forgets an approval that goes about seven
+     * days unused, and its usage log only goes back a day.
      */
     static void nightly(Context c) {
         if (!prefs(c).getBoolean(RESTART_ON, false)) return;
         try (AdbShell tv = connect(c, false)) {
-            String why = RestartRule.notNow(Calendar.getInstance(), prefs(c).getString(LAST_MONTH, ""));
+            learn(c, tv);
+            String why = RestartRule.notNow(Calendar.getInstance(), prefs(c).getString(LAST_MONTH, ""), hour(c));
             if (why != null) return;
             why = inUse(c, tv);
             if (why != null) log(c, "Not restarted: " + why + ". Trying again next Tuesday.");
@@ -91,6 +98,21 @@ final class Tasks {
         } catch (IOException | GeneralSecurityException | RuntimeException e) {
             log(c, "Problem: " + why(e));
         }
+    }
+
+    /** Brings the quiet hours up to date for the time picker; without a connection it shows what it knew. */
+    static void learnNow(Context c) {
+        try (AdbShell tv = connect(c, false)) {
+            learn(c, tv);
+        } catch (IOException | GeneralSecurityException | RuntimeException e) {
+            // The picker works without suggestions.
+        }
+    }
+
+    private static void learn(Context c, AdbShell tv) throws IOException {
+        QuietHours q = quiet(c);
+        q.learn(tv.run(QuietHours.COMMAND), Calendar.getInstance());
+        prefs(c).edit().putString(QUIET, q.save()).commit();
     }
 
     static void restartNow(Context c) {

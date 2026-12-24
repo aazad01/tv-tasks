@@ -10,7 +10,7 @@ import java.security.spec.*;
 import java.util.*;
 import javax.crypto.Cipher;
 
-/** Checks AdbShell and RestartRule off the TV: test/run.sh. */
+/** Checks AdbShell, RestartRule and QuietHours off the TV: test/run.sh. */
 public class Check {
     static int n;
     static synchronized void ok(boolean b, String what) { n++; if (!b) throw new AssertionError(what); }
@@ -52,6 +52,11 @@ public class Check {
         return s.getLocalPort();
     }
 
+    static String ev(int day, int h, int m, boolean on) {
+        Calendar c = new GregorianCalendar(2027, 0, day, h, m);
+        return String.format(Locale.US, "    time=\"%tF %<tT\" type=SCREEN_%sINTERACTIVE package=android flags=0x0 \n", c, on ? "" : "NON_");
+    }
+
     public static void main(String[] a) throws Exception {
         String pem = new String(Files.readAllBytes(Paths.get(a[0]))).replaceAll("-----[A-Z ]+-----|\\s", "");
         KeyPair k = AdbShell.loadKey(Base64.getDecoder().decode(pem));
@@ -75,25 +80,48 @@ public class Check {
         ok(seen.get(1).equals("public key"), "asks on screen");
         try (AdbShell s = new AdbShell(fake(k, true, seen), k, false)) { s.run("svc power reboot"); ok(false, "dropped"); } catch (IOException e) { ok(true, ""); }
 
-        // Ten years of nights, idle: one restart a month, on its first Tuesday at 2 AM.
+        // Ten years of nights, idle, at each hour: one restart a month, on its first Tuesday, at that hour.
         TimeZone.setDefault(TimeZone.getTimeZone("America/New_York"));
-        Calendar c = new GregorianCalendar(2027, 0, 1, 0, 0); String last = ""; int restarts = 0, nights = 0, skipped = 0;
-        while (c.get(Calendar.YEAR) < 2037) {
-            Calendar next = RestartRule.nextRun(c); nights++;
-            int hour = next.get(Calendar.HOUR_OF_DAY); if (hour == 3) skipped++;
-            ok(next.after(c) && next.get(Calendar.MINUTE) == 0 && (hour == 2 || hour == 3), "2 AM: " + next.getTime());
-            if (RestartRule.notNow(next, last) == null) {
-                restarts++; last = RestartRule.month(next);
-                ok(next.get(Calendar.DAY_OF_MONTH) <= 7 && next.get(Calendar.DAY_OF_WEEK) == Calendar.TUESDAY && next.get(Calendar.HOUR_OF_DAY) == 2, "first Tuesday");
+        for (int at = 0; at < 24; at++) {
+            Calendar c = new GregorianCalendar(2027, 0, 1, at, 0); String last = ""; int restarts = 0, nights = 0, skipped = 0;
+            while (c.get(Calendar.YEAR) < 2037) {
+                Calendar next = RestartRule.nextRun(c, at);
+                nights++;
+                int hour = next.get(Calendar.HOUR_OF_DAY); if (hour != at) skipped++;
+                ok(next.after(c) && next.get(Calendar.MINUTE) == 0 && (hour == at || at == 2 && hour == 3), "on the hour: " + next.getTime());
+                if (RestartRule.notNow(next, last, at) == null) {
+                    restarts++; last = RestartRule.month(next);
+                    ok(next.get(Calendar.DAY_OF_MONTH) <= 7 && next.get(Calendar.DAY_OF_WEEK) == Calendar.TUESDAY && hour == at, "first Tuesday");
+                }
+                c = next;
             }
-            c = next;
+            ok(restarts == 120, "120 months: " + restarts);
+            ok(nights == 3653 && skipped == (at == 2 ? 10 : 0), "every night once at " + at + ": " + nights + ", " + skipped);
         }
-        ok(restarts == 120, "120 months: " + restarts);
-        ok(nights == 3654 && skipped == 10, "every night once, 3 AM only when the clocks change: " + nights + ", " + skipped);
-        ok(RestartRule.notNow(new GregorianCalendar(2027, 0, 5, 2, 44), "") == null, "2:44");
-        for (int[] t : new int[][] {{1, 59}, {2, 45}, {3, 0}, {14, 0}}) ok(RestartRule.notNow(new GregorianCalendar(2027, 0, 5, t[0], t[1]), "") != null, "late");
-        // Missed the first Tuesday: the second one does it.
-        ok(RestartRule.notNow(new GregorianCalendar(2027, 0, 12, 2, 0), "2026-12") == null, "second Tuesday");
+        ok(RestartRule.notNow(new GregorianCalendar(2027, 0, 5, 3, 15), "", 3) == null, "3:15");
+        for (int[] t : new int[][] {{2, 59}, {3, 16}, {4, 0}, {14, 0}}) ok(RestartRule.notNow(new GregorianCalendar(2027, 0, 5, t[0], t[1]), "", 3) != null, "late");
+        ok(RestartRule.notNow(new GregorianCalendar(2027, 0, 12, 3, 0), "2026-12", 3) == null, "second Tuesday");
+        ok(RestartRule.time(0).equals("12 AM") && RestartRule.time(3).equals("3 AM") && RestartRule.time(12).equals("12 PM") && RestartRule.time(23).equals("11 PM"), "names");
+
+        // Quiet hours: in use 6 to 11 PM, with the screensaver on for the last quarter of 8 PM.
+        QuietHours q = QuietHours.load("");
+        ok(q.suggest().isEmpty() && q.percent(3) == -1, "nothing known");
+        q.learn("", new GregorianCalendar(2027, 0, 1, 3, 0));
+        ok(q.suggest().isEmpty(), "no log");
+        for (int d = 1; d <= 40; d++) {
+            StringBuilder log = new StringBuilder();
+            for (int e = d - 1; e <= d; e++) log.append(ev(e, 18, 0, true)).append(ev(e, 20, 45, false)).append(ev(e, 21, 0, true)).append(ev(e, 23, 0, false));
+            q = QuietHours.load(q.save());
+            q.learn(log.toString(), new GregorianCalendar(2027, 0, d + 1, 3, 5));
+            if (d == 1) { int[] was = q.known.clone(); q.learn(log.toString(), new GregorianCalendar(2027, 0, d + 1, 3, 5)); ok(Arrays.equals(was, q.known), "nothing counted twice"); }
+        }
+        ok(q.suggest().equals(List.of(3, 4)), "3 and 4 AM: " + q.suggest());
+        ok(q.percent(3) == 100 && q.percent(19) == 0 && Math.abs(q.percent(20) - 25) <= 1, "shares: " + q.percent(3) + " " + q.percent(19) + " " + q.percent(20));
+        ok(q.known[3] <= 28 * 60, "old habits fade");
+        // Someone who watches from midnight to 5 AM.
+        QuietHours late = QuietHours.load("junk");
+        late.learn(ev(4, 0, 0, true) + ev(4, 5, 0, false) + ev(4, 23, 59, false), new GregorianCalendar(2027, 0, 5, 0, 0));
+        ok(!late.suggest().isEmpty() && late.suggest().stream().allMatch(h -> h >= 5), "not while watching: " + late.suggest());
 
         String w = "  mWakefulness=";
         ok(RestartRule.inUse(w + "Dreaming", "0", false) == null, "idle");
@@ -105,6 +133,16 @@ public class Check {
         ok(RestartRule.inUse(w + "Dreaming", "error", false) != null, "error");
         // On a device: the real adbd must refuse an unknown key politely, without asking on screen.
         if (a.length > 1) try (AdbShell s = new AdbShell(Integer.parseInt(a[1]), made, false)) { ok(false, "real adbd"); } catch (AdbShell.NotApproved e) { ok(true, ""); }
+        if (a.length > 1) {
+            Process p = new ProcessBuilder("sh", "-c", QuietHours.COMMAND).start();
+            StringBuilder out = new StringBuilder(); BufferedReader r = new BufferedReader(new InputStreamReader(p.getInputStream())); String l;
+            while ((l = r.readLine()) != null) out.append(l).append('\n');
+            TimeZone.setDefault(TimeZone.getTimeZone(a[2]));
+            QuietHours here = QuietHours.load(""); here.learn(out.toString(), Calendar.getInstance());
+            StringBuilder t = new StringBuilder("This device, idle by hour:");
+            for (int h = 0; h < 24; h++) t.append(' ').append(h).append('=').append(here.percent(h));
+            System.out.println(t + "\nSuggested: " + here.suggest());
+        }
         System.out.println(n + " checks passed");
     }
 }

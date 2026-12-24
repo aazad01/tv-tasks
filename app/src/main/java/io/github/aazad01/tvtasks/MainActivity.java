@@ -10,12 +10,14 @@ import android.view.Gravity;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.function.Consumer;
 
 /** One screen: each task's switch, a try-out that changes nothing, and what happened lately. */
 public final class MainActivity extends Activity implements SharedPreferences.OnSharedPreferenceChangeListener {
-    private Button monthly;
-    private TextView log;
+    private Button monthly, time;
+    private TextView about, log;
 
     @Override
     protected void onCreate(Bundle saved) {
@@ -25,8 +27,8 @@ public final class MainActivity extends Activity implements SharedPreferences.On
         page.setPadding(dp(56), dp(36), dp(56), dp(28));
         page.setBackgroundColor(0xFF1B2A33);
         page.addView(text("TV Tasks", 30));
-        page.addView(text("Restarts this TV device on the first Tuesday of the month at 2 AM, only when nobody is using it. "
-            + "If it's in use, it tries again the next Tuesday.", 16));
+        about = text("", 16);
+        page.addView(about);
         monthly = button("", () -> {
             boolean on = !Tasks.prefs(this).getBoolean(Tasks.RESTART_ON, false);
             Tasks.prefs(this).edit().putBoolean(Tasks.RESTART_ON, on).commit();
@@ -34,6 +36,11 @@ public final class MainActivity extends Activity implements SharedPreferences.On
             if (on) run("Checking the connection…", Tasks::tryOut);
         });
         page.addView(monthly);
+        time = button("", () -> Tasks.WORK.execute(() -> {
+            Tasks.learnNow(getApplicationContext());
+            runOnUiThread(this::pickTime);
+        }));
+        page.addView(time);
         page.addView(button("Try it without restarting", () -> run("Checking…", Tasks::tryOut)));
         page.addView(button("Restart now", () -> new AlertDialog.Builder(this)
             .setMessage("Restart this TV device now?")
@@ -67,7 +74,33 @@ public final class MainActivity extends Activity implements SharedPreferences.On
 
     private void show() {
         monthly.setText(Tasks.prefs(this).getBoolean(Tasks.RESTART_ON, false) ? "Monthly restart: On" : "Monthly restart: Off");
+        String at = RestartRule.time(Tasks.hour(this));
+        time.setText("Time: " + at);
+        about.setText("Restarts this TV device on the first Tuesday of the month at " + at + ", only when nobody is using it. "
+            + "If it's in use, it tries again the next Tuesday.");
         log.setText(Tasks.prefs(this).getString(Tasks.LOG, "Nothing has run yet."));
+    }
+
+    /** Every hour, the suggested ones first, with how much of it the TV is usually idle. */
+    private void pickTime() {
+        if (isFinishing() || isDestroyed()) return;
+        QuietHours q = Tasks.quiet(this);
+        List<Integer> hours = new ArrayList<>(q.suggest());
+        int suggested = hours.size();
+        for (int h = 0; h < 24; h++) if (!hours.contains(h)) hours.add(h);
+        String[] rows = new String[24];
+        for (int i = 0; i < 24; i++) {
+            int h = hours.get(i), idle = q.percent(h);
+            rows[i] = RestartRule.time(h) + (i < suggested ? "   Suggested" : "") + (idle < 0 ? "" : "   TV idle " + idle + "%");
+        }
+        new AlertDialog.Builder(this)
+            .setTitle(suggested > 0 ? "Restart at (idle: off or on the screensaver)" : "Restart at (suggestions come after a day of use)")
+            .setSingleChoiceItems(rows, hours.indexOf(Tasks.hour(this)), (d, i) -> {
+                Tasks.prefs(this).edit().putInt(Tasks.RESTART_HOUR, hours.get(i)).commit();
+                Tasks.schedule(this);
+                d.dismiss();
+            })
+            .setNegativeButton("Cancel", null).show();
     }
 
     private void run(String busy, Consumer<Context> task) {
