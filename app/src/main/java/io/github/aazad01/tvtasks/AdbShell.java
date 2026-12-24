@@ -13,8 +13,14 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
+import java.security.KeyFactory;
 import java.security.KeyPair;
+import java.security.KeyPairGenerator;
+import java.security.interfaces.RSAPrivateKey;
 import java.security.interfaces.RSAPublicKey;
+import java.security.spec.PKCS8EncodedKeySpec;
+import java.security.spec.RSAKeyGenParameterSpec;
+import java.security.spec.RSAPublicKeySpec;
 import java.util.Base64;
 import javax.crypto.Cipher;
 
@@ -125,6 +131,23 @@ final class AdbShell implements Closeable {
         m.data = new byte[length];
         in.readFully(m.data);
         return m;
+    }
+
+    /** A new private key, to save. */
+    static byte[] newKey() throws GeneralSecurityException {
+        KeyPairGenerator g = KeyPairGenerator.getInstance("RSA");
+        g.initialize(new RSAKeyGenParameterSpec(2048, RSAKeyGenParameterSpec.F4));
+        return g.generateKeyPair().getPrivate().getEncoded();
+    }
+
+    /**
+     * A key saved by {@link #newKey}. Android gives back a plain RSAPrivateKey, without the public exponent (a desktop
+     * JDK gives an RSAPrivateCrtKey), so the exponent is the one newKey used.
+     */
+    static KeyPair loadKey(byte[] saved) throws GeneralSecurityException {
+        KeyFactory rsa = KeyFactory.getInstance("RSA");
+        RSAPrivateKey p = (RSAPrivateKey) rsa.generatePrivate(new PKCS8EncodedKeySpec(saved));
+        return new KeyPair(rsa.generatePublic(new RSAPublicKeySpec(p.getModulus(), RSAKeyGenParameterSpec.F4)), p);
     }
 
     static byte[] sign(KeyPair key, byte[] token) throws GeneralSecurityException {

@@ -12,7 +12,7 @@ libraries. It has one task so far, a **monthly restart when nobody is using the 
 
 ## Status
 
-New. The rules are tested on a PC, and the app opens on a SHIELD with Android 11. **A real restart hasn't been tested
+New. The rules and the sign-in are tested on a PC and on a SHIELD with Android 11. **A real restart hasn't been tested
 yet**, so use "Restart now" once before you turn the monthly one on. Other Android TV devices haven't been tried.
 
 ## Set up
@@ -37,4 +37,5 @@ Network debugging also lets computers on your network ask to connect. Accept onl
 
 ## Tests
 
-`sh test/run.sh` checks the ADB sign-in and the restart rules on a PC.
+`sh test/run.sh` checks the ADB sign-in and the restart rules on a PC; `sh test/run-on-device.sh` does the same
+on a connected device, off screen.

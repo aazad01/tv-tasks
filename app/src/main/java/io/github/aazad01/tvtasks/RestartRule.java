@@ -1,6 +1,7 @@
 package io.github.aazad01.tvtasks;
 
 import java.util.Calendar;
+import java.util.GregorianCalendar;
 
 /** When the monthly restart may happen. Plain Java, so every case can be tested off the TV. */
 final class RestartRule {
@@ -35,14 +36,13 @@ final class RestartRule {
         return c.get(Calendar.YEAR) + "-" + (c.get(Calendar.MONTH) + 1);
     }
 
-    /** The next 2:00 AM after now. */
+    /** The next 2:00 AM after now; 3:00 on the night the clocks skip 2:00. */
     static Calendar nextRun(Calendar now) {
-        Calendar c = (Calendar) now.clone();
-        c.set(Calendar.HOUR_OF_DAY, HOUR);
-        c.set(Calendar.MINUTE, 0);
-        c.set(Calendar.SECOND, 0);
-        c.set(Calendar.MILLISECOND, 0);
-        if (!c.after(now)) c.add(Calendar.DAY_OF_MONTH, 1);
-        return c;
+        Calendar c = at2(now, 0);
+        return c.after(now) ? c : at2(now, 1);
+    }
+
+    private static Calendar at2(Calendar day, int daysLater) {
+        return new GregorianCalendar(day.get(Calendar.YEAR), day.get(Calendar.MONTH), day.get(Calendar.DAY_OF_MONTH) + daysLater, HOUR, 0);
     }
 }

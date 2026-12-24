@@ -10,12 +10,7 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.security.GeneralSecurityException;
-import java.security.KeyFactory;
 import java.security.KeyPair;
-import java.security.KeyPairGenerator;
-import java.security.interfaces.RSAPrivateCrtKey;
-import java.security.spec.PKCS8EncodedKeySpec;
-import java.security.spec.RSAPublicKeySpec;
 import java.text.SimpleDateFormat;
 import java.util.Calendar;
 import java.util.Date;
@@ -81,8 +76,8 @@ final class Tasks {
             why = inUse(c, tv);
             if (why != null) log(c, "Not restarted: " + why + ". Trying again next Tuesday.");
             else restart(c, tv);
-        } catch (IOException | GeneralSecurityException e) {
-            log(c, "Problem: " + e.getMessage());
+        } catch (IOException | GeneralSecurityException | RuntimeException e) {
+            log(c, "Problem: " + why(e));
         }
     }
 
@@ -93,16 +88,16 @@ final class Tasks {
                 ? "already restarted this month" : "this month's restart is still to come";
             String use = inUse(c, tv);
             log(c, "Connected; " + month + "; " + (use == null ? "the TV is idle" : use) + ".");
-        } catch (IOException | GeneralSecurityException e) {
-            log(c, "Problem: " + e.getMessage());
+        } catch (IOException | GeneralSecurityException | RuntimeException e) {
+            log(c, "Problem: " + why(e));
         }
     }
 
     static void restartNow(Context c) {
         try (AdbShell tv = connect(c, true)) {
             restart(c, tv);
-        } catch (IOException | GeneralSecurityException e) {
-            log(c, "Problem: " + e.getMessage());
+        } catch (IOException | GeneralSecurityException | RuntimeException e) {
+            log(c, "Problem: " + why(e));
         }
     }
 
@@ -114,8 +109,8 @@ final class Tasks {
             boolean services = services(tv) >= prefs(c).getInt(SERVICES_BEFORE, 0);
             log(c, same && running && services ? "Back up: the same Home, and the accessibility services are on."
                 : "Problem after the restart: same Home: " + yes(same) + ", running: " + yes(running) + ", accessibility services on: " + yes(services));
-        } catch (IOException | GeneralSecurityException e) {
-            log(c, "Back up, but couldn't check Home: " + e.getMessage());
+        } catch (IOException | GeneralSecurityException | RuntimeException e) {
+            log(c, "Back up, but couldn't check Home: " + why(e));
         }
     }
 
@@ -156,6 +151,8 @@ final class Tasks {
         }
     }
 
+    private static String why(Exception e) { return e.getMessage() == null ? e.toString() : e.getMessage(); }
+
     private static String yes(boolean b) { return b ? "yes" : "no"; }
 
     // ---------------------------------------------------------------- connection and log
@@ -168,15 +165,11 @@ final class Tasks {
     private static KeyPair key(Context c) throws IOException, GeneralSecurityException {
         File f = new File(c.getFilesDir(), "key");
         if (!f.exists()) {
-            KeyPairGenerator g = KeyPairGenerator.getInstance("RSA");
-            g.initialize(2048);
             File part = new File(c.getFilesDir(), "key.part");
-            Files.write(part.toPath(), g.generateKeyPair().getPrivate().getEncoded());
+            Files.write(part.toPath(), AdbShell.newKey());
             if (!part.renameTo(f)) throw new IOException("Couldn't save the key");
         }
-        KeyFactory rsa = KeyFactory.getInstance("RSA");
-        RSAPrivateCrtKey p = (RSAPrivateCrtKey) rsa.generatePrivate(new PKCS8EncodedKeySpec(Files.readAllBytes(f.toPath())));
-        return new KeyPair(rsa.generatePublic(new RSAPublicKeySpec(p.getModulus(), p.getPublicExponent())), p);
+        return AdbShell.loadKey(Files.readAllBytes(f.toPath()));
     }
 
     static synchronized void log(Context c, String text) {
