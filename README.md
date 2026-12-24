@@ -14,12 +14,15 @@ libraries. It has one task so far, a **monthly restart when nobody is using the 
 - Never late: an alarm that comes more than 15 minutes past the hour is skipped.
 - It doesn't know about prayer times. If an app on your TV plays the call to prayer, choose an hour that stays clear of
   Fajr all year.
+- A month only counts as done once the TV has started again. If the restart didn't happen, the app says so and tries again
+  the next Tuesday.
 - Afterwards it checks that Home and the accessibility services came back, and notes the result on its screen.
 
 ## Status
 
 New. The rules and the sign-in are tested on a PC and on a SHIELD with Android 11. **A real restart hasn't been tested
-yet**, so use "Restart now" once before you turn the monthly one on. Other Android TV devices haven't been tried.
+yet**, so use "Restart now" once before you turn the monthly one on. Other Android TV devices haven't been tried;
+the check for playing media also reads Android 14's format, tested without an Android 14 device.
 
 ## Set up
 
@@ -46,3 +49,12 @@ Network debugging also lets computers on your network ask to connect. Accept onl
 `sh test/run.sh` checks the ADB sign-in and the restart rules on a PC; `sh test/run-on-device.sh` does the same
 on a connected device, off screen. GitHub builds the app and runs the first one for every pull
 request.
+
+## Signing
+
+`./gradlew :app:assembleRelease` makes an unsigned APK. aazad01 signs releases with a key that is kept outside this
+repository.
+
+## License
+
+[MIT](LICENSE)

@@ -104,6 +104,24 @@ final class AdbShell implements Closeable {
         }
     }
 
+    /**
+     * Restarts the device. It only returns if the device is still on after this long, with the reason: normally this app
+     * ends with everything else.
+     */
+    String restart(int waitMillis) throws InterruptedException {
+        long end = System.nanoTime() + waitMillis * 1_000_000L;
+        String said = "";
+        try {
+            socket.setSoTimeout(waitMillis);
+            said = run("svc power reboot");
+        } catch (IOException e) {
+            // The connection drops as the device goes down. If there was no answer at all, it is still on below.
+        }
+        long left = (end - System.nanoTime()) / 1_000_000;
+        if (left > 0) Thread.sleep(left);
+        return said.isEmpty() ? "no answer to the restart command" : said;
+    }
+
     @Override
     public void close() {
         try { socket.close(); } catch (IOException ignored) { }

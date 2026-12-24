@@ -23,6 +23,9 @@ public class Check {
         data[0] = new byte[b.get(3)]; i.readFully(data[0]); return new int[] {b.get(0), b.get(1), b.get(2)};
     }
 
+    /** What the stand-in does with a restart: "drop", "silence", or answers with this text. */
+    static volatile String reboot = "drop";
+
     /** A stand-in for the TV's adbd. knows: accepts the signature; otherwise accepts only the public key. */
     static int fake(KeyPair k, boolean knows, List<String> seen) throws Exception {
         ServerSocket s = new ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"));
@@ -41,7 +44,7 @@ public class Check {
                     } else if (h[0] == 0x48545541) { seen.add("public key"); msg(o, 0x4e584e43, 0x01000001, 4096, "device::".getBytes());
                     } else if (h[0] == 0x4e45504f) {
                         String cmd = new String(d[0]).trim(); seen.add(cmd);
-                        if (cmd.contains("reboot")) return;
+                        if (cmd.contains("reboot")) { if (reboot.equals("drop")) return; if (reboot.equals("silence")) continue; msg(o, 0x59414b4f, 7, h[1], new byte[0]); if (!reboot.isEmpty()) { msg(o, 0x45545257, 7, h[1], reboot.getBytes()); head(i, d); } msg(o, 0x45534c43, 7, h[1], new byte[0]); continue; }
                         msg(o, 0x59414b4f, 7, h[1], new byte[0]);
                         for (String part : new String[] {"one\r\n", "two\r\n"}) { msg(o, 0x45545257, 7, h[1], part.getBytes()); ok(head(i, d)[0] == 0x59414b4f, "acknowledged"); }
                         msg(o, 0x45534c43, 7, h[1], new byte[0]);
@@ -50,6 +53,13 @@ public class Check {
             } catch (Exception e) { }
         }).start();
         return s.getLocalPort();
+    }
+
+    static String sh(String command) throws IOException {
+        Process p = new ProcessBuilder("sh", "-c", command).start();
+        StringBuilder out = new StringBuilder(); BufferedReader r = new BufferedReader(new InputStreamReader(p.getInputStream())); String l;
+        while ((l = r.readLine()) != null) out.append(l).append('\n');
+        return out.toString();
     }
 
     static String ev(int day, int h, int m, boolean on) {
@@ -79,6 +89,14 @@ public class Check {
         try (AdbShell s = new AdbShell(fake(k, false, seen), k, true)) { ok(s.run("a").equals("one\ntwo"), "asked"); }
         ok(seen.get(1).equals("public key"), "asks on screen");
         try (AdbShell s = new AdbShell(fake(k, true, seen), k, false)) { s.run("svc power reboot"); ok(false, "dropped"); } catch (IOException e) { ok(true, ""); }
+        // A TV that is still on: whatever it answered, or didn't, the app hears that it wasn't restarted, and not too soon.
+        for (String r : new String[] {"drop", "silence", "", "Not allowed"}) {
+            reboot = r;
+            try (AdbShell s = new AdbShell(fake(k, true, seen), k, false)) {
+                long t = System.nanoTime(); String why = s.restart(600); t = (System.nanoTime() - t) / 1_000_000;
+                ok(why.equals(r.equals("Not allowed") ? r : "no answer to the restart command") && t >= 590 && t < 3000, "restart, " + r + ": " + why + ", " + t);
+            }
+        }
 
         // Ten years of nights, idle, at each hour: one restart a month, on its first Tuesday, at that hour.
         TimeZone.setDefault(TimeZone.getTimeZone("America/New_York"));
@@ -123,22 +141,33 @@ public class Check {
         late.learn(ev(4, 0, 0, true) + ev(4, 5, 0, false) + ev(4, 23, 59, false), new GregorianCalendar(2027, 0, 5, 0, 0));
         ok(!late.suggest().isEmpty() && late.suggest().stream().allMatch(h -> h >= 5), "not while watching: " + late.suggest());
 
-        String w = "  mWakefulness=";
-        ok(RestartRule.inUse(w + "Dreaming", "0", false) == null, "idle");
-        ok(RestartRule.inUse(w + "Asleep\nx", "0", false) == null, "asleep");
-        ok(RestartRule.inUse(w + "Awake", "0", false) != null, "awake");
-        ok(RestartRule.inUse(w + "Dreaming", "1", false) != null, "playing");
-        ok(RestartRule.inUse(w + "Dreaming", "0", true) != null, "radio");
-        ok(RestartRule.inUse("", "0", false) != null, "unknown");
+        String w = "  mWakefulness=", T = "MEDIA SESSION SERVICE";
+        // Android 11's and Android 14's spelling of every state.
+        String[] names = {"NONE", "STOPPED", "PAUSED", "PLAYING", "FAST_FORWARDING", "REWINDING", "BUFFERING", "ERROR", "CONNECTING", "SKIPPING_TO_PREVIOUS", "SKIPPING_TO_NEXT", "SKIPPING_TO_QUEUE_ITEM"};
+        for (int i = 0; i < names.length; i++) for (String st : new String[] {"" + i, names[i] + "(" + i + ")"}) {
+            boolean idle = i <= 2 || i == 7;
+            ok(RestartRule.playing(T + "\nPlaybackState {state=" + st) != idle, st);
+            ok(RestartRule.playing(T + "\nPlaybackState {state=1\nPlaybackState {state=" + st + "\nPlaybackState {state=PAUSED(2)") != idle, "among others: " + st);
+        }
+        ok(!RestartRule.playing(T), "no sessions");
+        for (String bad : new String[] {"", "PlaybackState {state=1", T + "\nPlaybackState {state=PLAYING", T + "\nPlaybackState {state=", T + "\nPlaybackState {state=-1", T + "\nPlaybackState {state=UNKNOWN(12)", T + "\nsh: grep: not found"})
+            ok(RestartRule.playing(bad), "can't tell: " + bad);
+        ok(RestartRule.inUse(w + "Dreaming", T, false) == null, "idle");
+        ok(RestartRule.inUse(w + "Asleep\nx", T, false) == null, "asleep");
+        ok(RestartRule.inUse(w + "Awake", T, false) != null, "awake");
+        ok(RestartRule.inUse(w + "Dreaming", T + "\nPlaybackState {state=3", false) != null, "playing");
+        ok(RestartRule.inUse(w + "Dreaming", T, true) != null, "radio");
+        ok(RestartRule.inUse("", T, false) != null, "unknown");
         ok(RestartRule.inUse(w + "Dreaming", "error", false) != null, "error");
         // On a device: the real adbd must refuse an unknown key politely, without asking on screen.
         if (a.length > 1) try (AdbShell s = new AdbShell(Integer.parseInt(a[1]), made, false)) { ok(false, "real adbd"); } catch (AdbShell.NotApproved e) { ok(true, ""); }
         if (a.length > 1) {
-            Process p = new ProcessBuilder("sh", "-c", QuietHours.COMMAND).start();
-            StringBuilder out = new StringBuilder(); BufferedReader r = new BufferedReader(new InputStreamReader(p.getInputStream())); String l;
-            while ((l = r.readLine()) != null) out.append(l).append('\n');
+            String sessions = sh(RestartRule.SESSIONS).trim();
+            ok(sessions.startsWith("MEDIA SESSION SERVICE"), "this device's sessions: " + sessions);
+            System.out.println("This device is playing: " + RestartRule.playing(sessions) + " (" + sessions.replace("\n", "; ") + ")");
+            String log = sh(QuietHours.COMMAND);
             TimeZone.setDefault(TimeZone.getTimeZone(a[2]));
-            QuietHours here = QuietHours.load(""); here.learn(out.toString(), Calendar.getInstance());
+            QuietHours here = QuietHours.load(""); here.learn(log, Calendar.getInstance());
             StringBuilder t = new StringBuilder("This device, idle by hour:");
             for (int h = 0; h < 24; h++) t.append(' ').append(h).append('=').append(here.percent(h));
             System.out.println(t + "\nSuggested: " + here.suggest());
